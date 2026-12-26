@@ -58,11 +58,16 @@ img.big:not(.aura){filter:drop-shadow(0 4px 3px #0005)}
 #tr #tlist button{padding:8px 2px;border-radius:16px;font:12px system-ui;background:#fff;color:#2b1d3f}
 #tlist img{width:64px;display:block;margin:auto}
 #tdetail{flex-direction:column;align-items:center;gap:10px}
+#bag{display:flex;gap:4px;overflow-x:auto;padding:0 10px 4px;min-height:40px;flex:none}
+#bag img{width:40px;height:40px;border-radius:50%;flex:none;border:2px solid #fff}
+#tip{text-align:center;font-weight:700;font-size:13px;min-height:18px;flex:none}
+#own{font-size:12px;font-weight:700}
 </style></head><body>
 <header><span id="time">のこり 2:00</span><span id="count">つかまえた 0</span></header>
+<div id="bag"></div><div id="tip"></div>
 <div id="wrap"><canvas id="map"></canvas><div id="stick"><div id="knob"></div></div><button id="door"></button></div>
 <div class="ov on" id="start"><h1 class="logo">ビタミンRPG<b>Ⅰ</b><small>-クロード地方-</small></h1><div id="parade"></div><p>草原と洞窟を冒険して、<br>仲間をたくさんつかまえよう！<br>2分たったら、きたえる時間！</p><button id="go">冒険に出る！</button></div>
-<div class="ov" id="meet"><h2 id="name"></h2><div id="rank"></div><img class="big" id="pic" alt=""><div id="stat"></div>
+<div class="ov" id="meet"><h2 id="name"></h2><div id="rank"></div><img class="big" id="pic" alt=""><div id="stat"></div><div id="own"></div>
 <div class="row" id="menu"><button id="catch">つかまえる</button></div>
 <div class="row" id="gauge"><div id="bar" style="width:280px"><div id="zone"></div><div id="pin"></div></div><button id="throw">いまだ！</button></div>
 <p id="msg"></p><button id="ok">OK</button><button class="sub" id="run">にげる</button></div>
@@ -102,24 +107,29 @@ const MARK={g:'✊ ',c:'✌️ ',p:'✋ '};
 function info(o){$('stat').innerHTML=`HP ${o.hp}${sign(o.dh)}　素早さ ${o.sp}${sign(o.ds)}<div>${o.mv.map(v=>`<span class="${v.h}">${MARK[v.h]}${v.n} ${v.d}${sign(v.dd)}</span>`).join('')}</div>`;$('pic').className='big'+(M[o.i][5]===2?' aura':'')}
 const CAVE=['vamp','fuwa','gole'];
 // 通れない場所 [x,y,幅,高さ]  0=草原 1=洞窟
-const WALL=[[[0,520,700,80],[780,520,120,80],[300,40,300,150],[0,270,250,70],[620,250,280,80],[150,800,220,130]],
+const WALL=[[[0,520,700,80],[780,520,120,80],[300,40,300,150],[0,270,250,70],[620,250,280,80],[560,930,240,110]],
 [[0,330,660,80],[240,700,660,80],[420,480,80,150],[150,930,200,60]]];
+// 崖は y=760〜800。階段は x=110〜210 だけ
+const stair=x=>x>122&&x<198,band=(x,y)=>!area&&!stair(x)&&y+15>760&&y-15<800;
+let slide=null,dust=[];
 const DOOR=[[450,215],[450,1150]];
 const IMG=M.map(m=>{const i=new Image();i.src=art(m);return i});
 const $=id=>document.getElementById(id),cv=$('map'),g=cv.getContext('2d'),W=900,H=1200;
 const grass=Array.from({length:130},()=>[Math.random()*W,Math.random()*H]);
 let sel=null,stock,freeze=0,me,areas,area=0,wild,team,who,left=120,state='start',vec=[0,0],foe,tries,pos=0,clock=0,last=0;
 const blocked=(x,y,a=area)=>WALL[a].some(([p,q,w,h])=>x>p-15&&x<p+w+15&&y>q-15&&y<q+h+15);
-function spawn(a=area){let x,y;do{x=40+Math.random()*(W-80);y=40+Math.random()*(H-80)}while(blocked(x,y,a)||Math.hypot(x-me.x,y-me.y)<170||Math.hypot(x-DOOR[a][0],y-DOOR[a][1])<110);
+function spawn(a=area){let x,y;do{x=40+Math.random()*(W-80);y=40+Math.random()*(H-80)}while((!a&&y>725&&y<835)||blocked(x,y,a)||Math.hypot(x-me.x,y-me.y)<170||Math.hypot(x-DOOR[a][0],y-DOOR[a][1])<110);
  const r=Math.random(),k=r<.5?0:r<.85?1:2;let l=M.map((m,i)=>i).filter(i=>CAVE.includes(M[i][0])===!!a);
  if(!a)l=l.filter(i=>M[i][5]===k);return{...make(l[Math.random()*l.length|0]),x,y,t:Math.random()*9}}
 function show(id){for(const o of document.querySelectorAll('.ov'))o.classList.toggle('on',o.id===id)}
 function leave(){wild[wild.indexOf(foe)]=spawn();state='walk';show()}
-function count(){$('count').textContent='なかま '+team.length}
-let until=0;function start(){until=Date.now()+120000;document.body.classList.remove('cave');$('time').textContent='のこり 2:00';area=0;me={x:450,y:1050};areas=[Array.from({length:9},()=>spawn(0)),Array.from({length:5},()=>spawn(1))];wild=areas[0];team=[];left=120;vec=[0,0];state='walk';count();show()}
+const line=t=>`❤️${t.hp}/⚡️${t.sp}/${t.mv.map(v=>MARK[v.h].trim()+v.d).join('/')}`;
+function count(){$('count').textContent='なかま '+team.length;$('tip').textContent='';$('bag').innerHTML='';
+ team.forEach((t,i)=>{const e=document.createElement('img');e.src=IMG[t.i].src;e.alt=M[t.i][1];e.onclick=()=>{const s=M[t.i][1]+' '+line(t);$('tip').textContent=$('tip').textContent===s?'':s};$('bag').append(e)})}
+let until=0;function start(){slide=null;dust=[];until=Date.now()+120000;document.body.classList.remove('cave');$('time').textContent='のこり 2:00';area=0;me={x:450,y:1050};areas=[Array.from({length:9},()=>spawn(0)),Array.from({length:5},()=>spawn(1))];wild=areas[0];team=[];left=120;vec=[0,0];state='walk';count();show()}
 function panel(id){for(const p of ['menu','gauge'])$(p).style.display=p===id?'flex':'none';$('ok').style.display='none';$('run').style.display=''}
 function meet(w){state='meet';foe=w;vec=[0,0];$('knob').style.transform='';const m=M[w.i];
- $('name').textContent=m[1]+'があらわれた！';$('rank').textContent=R[m[5]][0];$('pic').src=IMG[w.i].src;info(w);$('msg').textContent='';panel('menu');show('meet')}
+ $('name').textContent=m[1]+'があらわれた！';$('rank').textContent=R[m[5]][0];$('pic').src=IMG[w.i].src;info(w);$('own').innerHTML=team.filter(t=>t.i===w.i).map(t=>'もってる子 '+line(t)).join('<br>');$('msg').textContent='';panel('menu');show('meet')}
 $('catch').onclick=()=>{const r=R[M[foe.i][5]],z=$('zone').style;tries=2;clock=0;freeze=0;$('throw').style.display='';z.width=r[1]*100+'%';z.left=(50-r[1]*50)+'%';$('msg').textContent='チャンスは2回';panel('gauge')};
 $('throw').onpointerdown=e=>{e.preventDefault();if(state!=='meet'||freeze>0)return;const n=M[foe.i][1];
  if(Math.abs(pos-.5)<=R[M[foe.i][5]][1]/2+.015){team.push(foe);count();done(n+'をつかまえた！')}
@@ -162,17 +172,25 @@ function loop(t){const dt=Math.min((t-last)/1000||0,.05);last=t;
  if(state==='walk'||state==='meet'||state==='result'){left=(until-Date.now())/1000;const s=Math.max(0,Math.ceil(left));$('time').textContent=`のこり ${s/60|0}:${String(s%60).padStart(2,'0')}`;if(left<=0){$('time').textContent='きたえる時間';team.length?train():finish()}}
  if(state==='meet'){if(freeze>0)freeze-=dt;else clock+=dt;const p=(clock*R[M[foe.i][5]][2])%1;pos=p<.5?p*2:2-p*2;$('pin').style.left=pos*100+'%'}
  if(me&&state==='walk'){const cx=Math.max(0,Math.min(W-w,me.x-w/2)),cy=Math.max(0,Math.min(H-h,me.y-h/2));
-  if(state==='walk'){const x=me.x+vec[0]*170*dt,y=me.y+vec[1]*170*dt;
-   if(x>20&&x<W-20&&!blocked(x,me.y))me.x=x;if(y>20&&y<H-20&&!blocked(me.x,y))me.y=y}
+  if(state==='walk'){
+   if(slide){slide.t+=dt/.4;const p=Math.min(1,slide.t);me.y=slide.from+(835-slide.from)*p*p;
+    for(let n=0;n<4;n++)dust.push({x:me.x+Math.random()*30-15,y:me.y+12,vx:Math.random()*120-60,vy:-Math.random()*110,l:.6});
+    if(p===1){slide=null;for(let n=0;n<24;n++)dust.push({x:me.x,y:me.y+18,vx:Math.random()*220-110,vy:-Math.random()*90,l:.6})}}
+   else{const x=me.x+vec[0]*170*dt,y=me.y+vec[1]*170*dt;
+    if(x>20&&x<W-20&&!blocked(x,me.y)&&!band(x,me.y))me.x=x;
+    if(y>20&&y<H-20&&!blocked(me.x,y)){if(!band(me.x,y))me.y=y;else if(vec[1]>.3&&me.y<760)slide={t:0,from:me.y}}}}
   const near=state==='walk'&&Math.hypot(me.x-DOOR[area][0],me.y-DOOR[area][1])<65;$('door').style.display=near?'block':'none';$('door').textContent=area?'洞窟から出る':'洞窟へ入る';
   g.setTransform(q,0,0,q,0,0);g.fillStyle=area?'#2a2238':'#8fd46a';g.fillRect(0,0,w,h);g.translate(-cx,-cy);
   g.strokeStyle=area?'#4a3d60':'#63b44d';g.lineWidth=3;for(const[x,y]of grass){g.beginPath();g.moveTo(x-9,y-8);g.lineTo(x,y+4);g.lineTo(x+9,y-8);g.stroke();if(!area&&(x|0)%5===0){g.fillStyle=(y|0)%2?'#fff':'#ffd23f';g.beginPath();g.arc(x+18,y,5,0,7);g.fill()}}
   for(const[x,y,bw,bh]of WALL[area]){const river=!area&&(y===520||y===800);g.fillStyle=river?'#46aee8':area?'#6a5a80':'#b08a66';g.beginPath();g.roundRect(x,y,bw,bh,river?12:30);g.fill();
    g.fillStyle=river?'#9fd3ff':'#fff4';for(let i=x+20;i<x+bw-30;i+=60){g.beginPath();if(river)g.rect(i,y+bh/2,28,5);else{g.moveTo(i,y+45);g.lineTo(i+18,y+10);g.lineTo(i+36,y+45)}g.fill()}}
   if(!area){g.fillStyle='#b9814f';g.fillRect(700,508,80,104);g.fillStyle='#7d5230';for(let y=516;y<610;y+=18)g.fillRect(700,y,80,4)}
+  if(!area){g.fillStyle='#a9744a';g.fillRect(0,760,W,40);g.fillStyle='#865634';for(let x=12;x<W;x+=34)g.fillRect(x,768+(x%3)*4,5,22);
+   g.fillStyle='#6fc24f';g.fillRect(0,754,W,10);g.fillStyle='#d9c3a0';g.fillRect(110,752,100,52);g.fillStyle='#9c8466';for(let y=762;y<804;y+=11)g.fillRect(110,y,100,3)}
   g.fillStyle=area?'#ffe9a8':'#140f22';g.beginPath();g.arc(DOOR[area][0],DOOR[area][1]-25,36,Math.PI,0);g.lineTo(DOOR[area][0]+36,DOOR[area][1]);g.lineTo(DOOR[area][0]-36,DOOR[area][1]);g.fill();
   for(const o of wild){const y=o.y+Math.sin(t/300+o.t)*5;if(M[o.i][5]===2){const r=44+Math.sin(t/180+o.t)*6,a=g.createRadialGradient(o.x,y,20,o.x,y,r);a.addColorStop(0,'#ffd23fcc');a.addColorStop(.6,'#ff3d6e66');a.addColorStop(1,'#ff3d6e00');g.fillStyle=a;g.beginPath();g.arc(o.x,y,r,0,7);g.fill()}
-   g.save();g.beginPath();g.arc(o.x,y,32,0,7);g.clip();g.drawImage(IMG[o.i],o.x-32,y-32,64,64);g.restore();if(state==='walk'&&!near&&Math.hypot(o.x-me.x,o.y-me.y)<38)meet(o)}
+   g.save();g.beginPath();g.arc(o.x,y,32,0,7);g.clip();g.drawImage(IMG[o.i],o.x-32,y-32,64,64);g.restore();if(state==='walk'&&!near&&!slide&&Math.hypot(o.x-me.x,o.y-me.y)<38)meet(o)}
+  dust=dust.filter(d=>(d.l-=dt)>0);for(const d of dust){d.x+=d.vx*dt;d.y+=d.vy*dt;d.vy+=300*dt;g.fillStyle='#b98a5c';g.beginPath();g.arc(d.x,d.y,2+d.l*6,0,7);g.fill()}
   hero(me.x,me.y,Math.hypot(vec[0],vec[1])>.1?Math.sin(t/90)*4:0)}
  requestAnimationFrame(loop)}
 requestAnimationFrame(loop);
