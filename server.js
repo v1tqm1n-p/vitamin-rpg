@@ -46,7 +46,7 @@ const cur = p => p.team[p.act];
 function atk(r, i, mult, L) {
   const A = r.ps[i], D = r.ps[1 - i], ca = cur(A), cd = cur(D), am = ca.m, dm = cd.m;
   const mv = am.mv[A.ch.mv]; let d = mv[2];
-  if (A.ch.ult) { d *= 2; L.push(`🔥 ${A.name}の必殺! ダメージ2倍!`); }
+  if (A.ch.ult) { A.ult = false; d *= 2; L.push(`🔥 ${A.name}の必殺! ダメージ2倍!`); }
   if (am.t === 'rage' && ca.hp * 2 <= am.hp) { d += 3; L.push('ぶちギレ発動! +3'); }
   if (am.t === 'lucky' && Math.random() < .25) { d *= 2; L.push('ラッキー!! ダメージ2倍'); }
   d = Math.ceil(d * mult);
@@ -60,7 +60,6 @@ function atk(r, i, mult, L) {
 function resolve(r) {
   const L = [];
   r.ps.forEach(p => { cur(p).last = p.ch.sw == null ? p.ch.mv : null; }); // 連続使用禁止の記録
-  r.ps.forEach(p => { if (p.ch.ult) p.ult = false; });
   const hs = r.ps.map(p => p.ch.sw != null ? 'x' : cur(p).m.mv[p.ch.mv][0]);
   r.ps.forEach(p => { if (p.ch.sw != null) { p.act = p.ch.sw; L.push(`${p.name}は${cur(p).m.n}に交代!`); } });
   if (hs[0] === 'x' && hs[1] === 'x') {}
@@ -72,7 +71,7 @@ function resolve(r) {
     else { L.push('あいこ! 素早さで先手!'); atk(r, sp[0] > sp[1] ? 0 : 1, 1, L); }
   } else { const w = beat[hs[0]] === hs[1] ? 0 : 1; L.push(`${r.ps[w].name}の勝ち!`); atk(r, w, 1, L); }
   r.ps.forEach(p => { const c = cur(p), m = c.m; if (c.hp > 0 && m.t === 'heal') c.hp = Math.min(m.hp, c.hp + 2); });
-  r.last = {n:++r.tn, hs, lines:L};
+  r.last = {n:++r.tn, hs, lines:L, ult:r.ps.map(p => !!p.ch.ult)};
   const dead = r.ps.map(p => p.team.filter(c => c.hp <= 0).length >= 2);
   r.ps.forEach(p => p.ch = null);
   if (dead[0] || dead[1]) { r.ph = 'over'; r.win = dead[0] && dead[1] ? 2 : dead[0] ? 1 : 0; r.ps.forEach(p => p.ready = false); }
@@ -85,6 +84,11 @@ function resolve(r) {
 
 function act0(r, i, a) {
   const p = r.ps[i]; if (!p) return;
+  if (a.t === 'leave') {
+    clearTimeout(r.timer); r.ps[i] = null; r.ph = 'lobby'; r.last = null; r.win = null; r.dl = null;
+    r.ps.forEach(q => { if (q) { q.team = null; q.box = null; q.ready = false; q.ch = null; q.act = 0; q.ult = true; } });
+    return;
+  }
   const both = () => r.ps[0] && r.ps[1] && r.ps[0].ready && r.ps[1].ready;
   if (r.ph === 'rpg' && a.t === 'box' && !p.ready) {
     p.box = makeBox(a.team, i); p.ready = true;
@@ -149,7 +153,7 @@ http.createServer((req, res) => {
       if (r.ps[0] && r.ps[1] && r.ph === 'lobby') { r.ph = 'rpg'; arm(r); }
     } else r.sp.push({res});
     const ping = setInterval(() => res.write(':\n\n'), 15000);
-    req.on('close', () => { clearInterval(ping); if (i >= 0) r.ps[i].res = null; else r.sp = r.sp.filter(s => s.res !== res); bc(r); });
+    req.on('close', () => { clearInterval(ping); if (i >= 0) { if (r.ps[i] && r.ps[i].res === res) r.ps[i].res = null; } else r.sp = r.sp.filter(s => s.res !== res); bc(r); });
     bc(r);
   } else if (u.pathname === '/act' && req.method === 'POST') {
     let b = ''; req.on('data', d => b += d); req.on('end', () => {
